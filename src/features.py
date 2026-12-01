@@ -6,6 +6,10 @@ from scipy.signal import periodogram
 from scipy.stats import kurtosis, skew
 
 
+# Taxa documentada para trigger e aceleração no registro do dataset Zenodo
+# 14388093. Não confundir com as rotações mecânicas (10, 20, 30 e 40 Hz).
+SAMPLING_RATE_HZ = 6000.0
+
 FREQUENCY_BANDS_HZ = {
     "0_100hz": (0, 100),
     "100_500hz": (100, 500),
@@ -40,7 +44,7 @@ def extract_features(signal) -> dict[str, float]:
 
 def extract_spectral_band_features(
     signal,
-    sampling_rate_hz: float = 6000.0,
+    sampling_rate_hz: float = SAMPLING_RATE_HZ,
     bands: dict[str, tuple[float, float]] | None = None,
 ) -> dict[str, float]:
     """Calcula o RMS espectral em bandas fixas usando periodograma Hann.
@@ -66,10 +70,15 @@ def extract_spectral_band_features(
     for name, (lower_hz, upper_hz) in (bands or FREQUENCY_BANDS_HZ).items():
         if lower_hz < 0 or upper_hz <= lower_hz or upper_hz > sampling_rate_hz / 2:
             raise ValueError(f"Faixa espectral inválida: {name} ({lower_hz}, {upper_hz}).")
-        mask = (frequency >= lower_hz) & (frequency < upper_hz)
-        if mask.sum() < 2:
+        in_band = (frequency >= lower_hz) & (frequency < upper_hz)
+        if in_band.sum() < 2:
             raise ValueError(f"Resolução insuficiente para calcular a faixa {name}.")
-        band_power = trapezoid(power_density[mask], frequency[mask])
+        inner = frequency[(frequency > lower_hz) & (frequency < upper_hz)]
+        # Inclui exatamente os limites da banda; usar apenas bins internos
+        # deixaria de fora a última faixa entre bins adjacentes.
+        band_frequency = np.concatenate(([lower_hz], inner, [upper_hz]))
+        band_density = np.interp(band_frequency, frequency, power_density)
+        band_power = trapezoid(band_density, band_frequency)
         output[f"fft_rms_{name}"] = float(np.sqrt(max(float(band_power), 0.0)))
     return output
 

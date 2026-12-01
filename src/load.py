@@ -8,8 +8,12 @@ def find_lvm_files():
     return sorted(RAW_DIR.rglob("*.lvm"))
 
 
-def load_lvm(file_path):
-    """Lê um arquivo LVM e retorna os sinais numéricos."""
+def load_lvm(file_path, drop_incomplete_rows=True):
+    """Lê um LVM; pode preservar NaNs finais de canais com durações diferentes.
+
+    Use ``drop_incomplete_rows=False`` ao extrair features por canal, para que
+    o fim mais curto de tempo/velocidade não trunque as acelerações completas.
+    """
     file_path = Path(file_path)
 
     with file_path.open(
@@ -42,7 +46,14 @@ def load_lvm(file_path):
     for column in COLUMNS:
         df[column] = pd.to_numeric(df[column], errors="coerce")
 
-    df = df.dropna().reset_index(drop=True)
+    # O dataset tem comprimentos diferentes por coluna: aceleração/trigger
+    # possuem 36.000 amostras, enquanto tempo e velocidade param no último
+    # período completo. Preservar essas caudas permite calcular cada feature
+    # com todos os valores válidos daquele canal.
+    if drop_incomplete_rows:
+        df = df.dropna().reset_index(drop=True)
+    else:
+        df = df.reset_index(drop=True)
 
     # Tipo de falha (ou baseline) = pasta filha de data/raw que contém o arquivo.
     folders = file_path.relative_to(RAW_DIR).parts[:-1]

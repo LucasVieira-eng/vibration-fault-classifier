@@ -126,12 +126,14 @@ O experimento com `rotation_hz` foi obtido chamando `load_xy` com `drop_columns=
 
 Este experimento complementa e preserva os resultados anteriores. Os CSVs históricos `comparison_all.csv`, `comparison_shape.csv` e `confusion_matrices.csv` não foram substituídos. Os resultados abaixo são escritos em arquivos separados pelo novo comando `python -m src.compare_generalization`.
 
-**Nota de reprodução:** `data/processed/features.csv` não é versionado e não estava presente antes desta execução. Ao reconstruir as features temporais, o resultado `shape` coincidiu com o CSV histórico; no conjunto `all`, o Hist Gradient Boosting mudou de 36,50% para 36,17% e a Regressão Logística de 32,17% para 31,67% no protocolo B, enquanto o Random Forest permaneceu em 33,75%. A causa exata não pode ser estabelecida sem a tabela derivada usada na execução antiga. Os CSVs históricos foram mantidos; as comparações deste experimento novo usam uma única tabela gerada na mesma execução.
+**Nota de reprodução histórica:** `data/processed/features.csv` não é versionado e a tabela derivada usada na primeira comparação não foi guardada. Os CSVs históricos continuam preservados. A primeira reconstrução também não reproduziu exatamente todas as métricas antigas; depois identificamos e corrigimos o corte indevido dos pontos finais dos acelerômetros. Os resultados deste relatório e os CSVs `*_generalization.csv` refletem a reconstrução corrigida; não compare as métricas antigas e novas como se viessem do mesmo processamento.
+
+**Correção da reconstrução:** os primeiros resultados espectrais deste relatório foram substituídos em 1º de dezembro de 2026. O leitor anterior removia qualquer linha com um NaN em qualquer coluna, o que descartava também amostras finais válidas dos acelerômetros quando tempo/velocidade já tinham terminado. Agora cada feature usa todos os valores finitos do seu próprio canal; os acelerômetros usam 36.000 amostras por arquivo. O cálculo das bandas também integra exatamente entre os limites especificados. As métricas abaixo são da reconstrução corrigida; versões anteriores não devem ser citadas.
 
 ### Método
 
-- O conjunto de features foi reconstruído a partir dos mesmos 1.200 arquivos e do mesmo leitor usado pelo modelo temporal. Assim, as features temporais e espectrais de cada linha usam exatamente os mesmos pontos finitos, permitindo uma comparação controlada.
-- As features espectrais são RMS de energia em quatro bandas já exploradas na EDA: 0–100, 100–500, 500–1.500 e 1.500–3.000 Hz, calculadas com periodograma Hann a 6 kHz. Foram usadas apenas as quatro acelerações: o registro do dataset informa que os canais de velocidade são integrados a partir da aceleração ([Zenodo](https://zenodo.org/records/14388093)).
+- O conjunto foi reconstruído a partir dos 1.200 arquivos LVM locais. A documentação do Zenodo informa aquisição de aceleração e trigger a 6 kHz e 36.000 pontos; os cabeçalhos dos 1.200 arquivos confirmam 36.000 amostras em cada acelerômetro. Tempo e velocidade terminam antes, no último período completo. O construtor agora calcula cada feature por canal, usando todos os valores finitos daquele canal. Isso evita perder a cauda válida da aceleração por causa dos NaN finais de velocidade/tempo.
+- As features espectrais são RMS de energia em quatro bandas já exploradas na EDA: 0–100, 100–500, 500–1.500 e 1.500–3.000 Hz, calculadas com periodograma Hann a 6 kHz. Foram usadas apenas as quatro acelerações; o registro informa que os canais de velocidade foram calculados por integração da aceleração ([Zenodo](https://zenodo.org/records/14388093)). A taxa de 6 kHz é de amostragem do sinal, não a rotação mecânica de 10–40 Hz.
 - O conjunto reduzido de 32 features mantém RMS, pico a pico, assimetria e curtose nos oito canais. Remove média, desvio padrão, média absoluta e pico, que são redundantes ou muito próximos de outras medidas neste sinal.
 - O conjunto espectral ILR tem 12 features: três contrastes logarítmicos independentes entre as quatro bandas em cada acelerômetro. Isso evita usar quatro proporções que somam 1 e, portanto, têm uma dependência matemática.
 - Não foi feita busca de hiperparâmetros. Os seis conjuntos fixos são comparados sem ajuste; além disso, um seletor aninhado compara os conjuntos por GroupKFold somente nas rotações de treino, escolhe pela F1 macro interna e avalia depois na rotação externa. A rotação não entra como preditora: serve para separar os grupos. A padronização da Regressão Logística permanece dentro do pipeline de cada fold.
@@ -140,9 +142,9 @@ O seletor aninhado escolheu o conjunto espectral ILR de 12 features para os trê
 
 | Modelo | Features escolhidas nas quatro divisões | Acurácia externa média | F1 macro médio por rotação |
 |---|---|---:|---:|
-| Random Forest | ILR espectral (12) | 67,00% | 0,584 |
-| Hist Gradient Boosting | ILR espectral (12) | 60,67% | 0,541 |
-| Regressão Logística | ILR espectral (12) | 65,50% | 0,599 |
+| Random Forest | ILR espectral (12) | 68,08% | 0,617 |
+| Hist Gradient Boosting | ILR espectral (12) | 66,25% | 0,603 |
+| Regressão Logística | ILR espectral (12) | 65,25% | 0,597 |
 
 ### Resultados do protocolo B — rotação deixada de fora
 
@@ -150,12 +152,12 @@ Cada célula mostra acurácia / F1 macro médio entre as quatro rotações deixa
 
 | Features | Random Forest | Hist Gradient Boosting | Regressão Logística |
 |---|---:|---:|---:|
-| 64 temporais | 33,75% / 0,245 | 36,17% / 0,255 | 31,67% / 0,265 |
-| 40 de formato | 25,67% / 0,177 | 26,08% / 0,194 | 44,33% / 0,338 |
-| 32 temporais reduzidas | 40,75% / 0,307 | 36,33% / 0,260 | 44,58% / 0,380 |
-| 16 espectrais absolutas | 37,08% / 0,254 | 33,92% / 0,221 | **67,17% / 0,589** |
-| 12 espectrais ILR | **67,00% / 0,584** | **60,67% / 0,541** | 65,50% / **0,599** |
-| Formato + espectro (56) | 43,83% / 0,329 | 38,75% / 0,285 | 57,67% / 0,470 |
+| 64 temporais | 39,17% / 0,290 | 31,67% / 0,221 | 34,92% / 0,290 |
+| 40 de formato | 25,33% / 0,174 | 26,67% / 0,201 | 44,33% / 0,338 |
+| 32 temporais reduzidas | 41,08% / 0,304 | 35,67% / 0,249 | 44,42% / 0,379 |
+| 16 espectrais absolutas | 35,50% / 0,248 | 37,50% / 0,244 | **67,33% / 0,590** |
+| 12 espectrais ILR | **68,08% / 0,617** | **66,25% / 0,603** | 65,25% / **0,597** |
+| Formato + espectro (56) | 42,17% / 0,322 | 40,67% / 0,318 | 58,42% / 0,478 |
 
 A melhor representação muda conforme o algoritmo. O conjunto ILR de 12 features melhora os três modelos em acurácia média comparado ao melhor resultado antigo de cada família. Com as 16 bandas absolutas, a Regressão Logística tem a maior acurácia e F1 médio observados. Isso é evidência promissora, mas não prova que esse conjunto será o melhor em novas máquinas ou em velocidades fora desta base.
 
@@ -165,16 +167,16 @@ A acurácia média continuou alta para a maioria das combinações, porque as qu
 
 | Features | Random Forest | Hist Gradient Boosting | Regressão Logística |
 |---|---:|---:|---:|
-| 64 temporais | 99,83% | 99,33% | 99,17% |
-| 40 de formato | 99,67% | 99,25% | 99,08% |
-| 32 temporais reduzidas | 99,75% | 99,33% | 98,42% |
-| 16 espectrais absolutas | 99,25% | 99,25% | 94,08% |
-| 12 espectrais ILR | 99,25% | 98,67% | 96,33% |
-| Formato + espectro (56) | 99,75% | 99,42% | 99,42% |
+| 64 temporais | 99,75% | 99,17% | 99,33% |
+| 40 de formato | 99,67% | 99,33% | 98,92% |
+| 32 temporais reduzidas | 99,75% | 99,50% | 98,67% |
+| 16 espectrais absolutas | 99,33% | 99,17% | 94,08% |
+| 12 espectrais ILR | 98,92% | 98,67% | 96,25% |
+| Formato + espectro (56) | 99,67% | 99,50% | 99,42% |
 
 ### Velocidade e desempenho por classe
 
-A Regressão Logística com 16 features espectrais absolutas obteve 50,0% ao deixar 10 Hz de fora, 70,0% em 20 Hz, 84,0% em 30 Hz e 64,67% em 40 Hz. O resultado não cai abaixo do acaso em nenhuma rotação, mas a variação entre velocidades ainda é relevante.
+A Regressão Logística com 16 features espectrais absolutas obteve 50,0% ao deixar 10 Hz de fora, 70,0% em 20 Hz, 84,0% em 30 Hz e 65,33% em 40 Hz. O resultado não cai abaixo do acaso em nenhuma rotação, mas a variação entre velocidades ainda é relevante.
 
 Na matriz agregada das quatro rotações, a revocação por classe dessa configuração foi:
 
@@ -185,7 +187,7 @@ Na matriz agregada das quatro rotações, a revocação por classe dessa configu
 | Bearing+Unbalance | 50,0% |
 | Misalignment_NDE | 75,0% |
 | Unbalance_DE | 75,0% |
-| Unbalance_NDE | 28,5% |
+| Unbalance_NDE | 29,5% |
 
 Isso melhora o problema anterior de `Unbalance_DE`, que tinha revocação de 0% nos experimentos temporais antigos. Porém, `Unbalance_NDE` continua difícil. A acurácia não deve ser interpretada sem a matriz e as métricas por classe. No conjunto ILR com Random Forest, por exemplo, a acurácia é 67%, mas `Bearing+Unbalance` quase nunca é reconhecida; por isso essa configuração não é recomendada apenas com base na acurácia.
 
@@ -193,12 +195,12 @@ Para a seleção aninhada, a revocação pooled por classe é:
 
 | Classe | Random Forest + ILR | Hist Gradient Boosting + ILR | Regressão Logística + ILR |
 |---|---:|---:|---:|
-| Baseline | 100,0% | 84,0% | 100,0% |
-| Bearing | 99,5% | 46,0% | 61,5% |
-| Bearing+Unbalance | 0,5% | 36,0% | 25,0% |
+| Baseline | 100,0% | 95,5% | 100,0% |
+| Bearing | 99,5% | 61,0% | 60,0% |
+| Bearing+Unbalance | 11,0% | 43,0% | 25,0% |
 | Misalignment_NDE | 100,0% | 95,5% | 100,0% |
-| Unbalance_DE | 64,0% | 68,5% | 78,5% |
-| Unbalance_NDE | 38,0% | 34,0% | 28,0% |
+| Unbalance_DE | 64,0% | 68,0% | 78,5% |
+| Unbalance_NDE | 34,0% | 34,5% | 28,0% |
 
 O CSV de comparação traz métricas macro por fold e também uma linha `pooled`, calculada sobre todas as previsões agregadas. Como F1 macro é não linear, a média dos F1 por velocidade não é igual ao F1 da matriz agregada. O dashboard e o relatório distinguem essas duas medidas.
 

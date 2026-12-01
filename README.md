@@ -94,7 +94,7 @@ vibration-fault-classifier/
 
 ## `data/processed/features.csv`
 
-Tabela de entrada dos modelos, gerada por `python -m src.build_dataset`. Ela tem **uma linha por arquivo `.lvm`** (1.200 linhas) e **67 colunas**: cada sinal bruto de 36.000 pontos por canal é resumido em algumas estatísticas.
+Tabela de entrada dos modelos, gerada por `python -m src.build_dataset`. Ela tem **uma linha por arquivo `.lvm`** (1.200 linhas) e **67 colunas**: cada canal é resumido usando todos os seus valores finitos. Os quatro canais de aceleração têm 36.000 pontos por arquivo; tempo e velocidade têm menos pontos, pois terminam no último período completo do eixo.
 
 ### Colunas de identificação e rótulo
 
@@ -125,7 +125,7 @@ Para cada um dos **8 canais** são calculadas **8 estatísticas**, nomeadas `<ca
 
 ### Observações
 
-- **Valores ausentes:** em cada arquivo, `time` e os canais de velocidade terminam com alguns `NaN` (de 1 a 310 linhas). O `load_lvm` descarta toda linha que tenha qualquer `NaN` antes de calcular as features, então cada arquivo é resumido com um pouco menos de 36.000 pontos.
+- **Comprimentos dos sinais:** os cabeçalhos LVM confirmam 36.000 amostras em cada canal de aceleração e quantidades menores em `time` e velocidade. O construtor calcula cada feature usando os valores finitos do próprio canal; assim, a ausência no fim da velocidade não remove amostras válidas da aceleração. A taxa dos canais de aceleração é 6 kHz, conforme a documentação do [dataset no Zenodo](https://zenodo.org/records/14388093).
 - **Colunas usadas no treino:** `evaluate.load_xy` mantém só as colunas numéricas e retira `type` (alvo) e `rotation_hz`. Sobram as 64 features. `file` é texto e fica de fora.
 - **Conjunto `shape` (40 colunas):** `evaluate.to_shape_features` deriva, a partir de `features.csv`, 5 features sem unidade por canal: `skewness`, `kurtosis`, fator de crista (`peak / rms`), fator de forma (`rms / mean_abs`) e fator de impulso (`peak / mean_abs`). Elas não crescem com a amplitude do sinal.
 - **Regenerar:** se `load.py` ou `features.py` mudarem, rode `python -m src.build_dataset` de novo. O arquivo não é versionado no Git.

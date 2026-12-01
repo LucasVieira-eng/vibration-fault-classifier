@@ -12,7 +12,9 @@ def build_feature_table(files=None, include_spectral: bool = False) -> pd.DataFr
     """Uma linha por arquivo LVM; inclui features espectrais opcionalmente."""
     rows = []
     for file in files or find_lvm_files():
-        df = load_lvm(file)
+        # Features são calculadas por canal; não descartamos aceleração válida
+        # só porque tempo/velocidade têm menos amostras no final do arquivo.
+        df = load_lvm(file, drop_incomplete_rows=False)
         row = {
             "file": file.name,
             "type": df["type"][0],
